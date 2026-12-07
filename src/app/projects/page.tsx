@@ -23,6 +23,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Pagination } from "@/components/ui/pagination";
 import { ProjectFormModal } from "@/components/projects/ProjectFormModal";
 import { DbStatusBanner } from "@/components/layout/DbStatusBanner";
 import { ProjectType } from "@/types";
@@ -35,6 +36,7 @@ import {
 import { getCachedData, setCachedData, invalidateCache } from "@/lib/cache";
 
 const PROJECTS_CACHE_KEY = "/api/projects?";
+const PAGE_SIZE = 9;
 
 export default function ProjectsPage() {
   const initialCached = getCachedData<ProjectType[]>(PROJECTS_CACHE_KEY);
@@ -43,6 +45,8 @@ export default function ProjectsPage() {
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("");
   const [priorityFilter, setPriorityFilter] = React.useState("");
+  const [deadlineFilter, setDeadlineFilter] = React.useState("");
+  const [currentPage, setCurrentPage] = React.useState(1);
   const [isLoading, setIsLoading] = React.useState(!initialCached);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -50,6 +54,39 @@ export default function ProjectsPage() {
   const [projectToEdit, setProjectToEdit] = React.useState<ProjectType | null>(null);
   const [projectToDelete, setProjectToDelete] = React.useState<ProjectType | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
+  const filteredProjects = React.useMemo(() => {
+    if (!deadlineFilter) return projects;
+    const now = new Date();
+    const weekEnd = new Date();
+    weekEnd.setDate(now.getDate() + 7);
+    const monthEnd = new Date();
+    monthEnd.setDate(now.getDate() + 30);
+
+    return projects.filter((p) => {
+      if (!p.deadline) return false;
+      const d = new Date(p.deadline);
+      if (deadlineFilter === "overdue") {
+        return d < now && p.status !== "Completed" && p.status !== "Cancelled";
+      }
+      if (deadlineFilter === "week") {
+        return d >= now && d <= weekEnd;
+      }
+      if (deadlineFilter === "month") {
+        return d >= now && d <= monthEnd;
+      }
+      return true;
+    });
+  }, [projects, deadlineFilter]);
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [search, statusFilter, priorityFilter, deadlineFilter]);
+
+  const paginatedProjects = React.useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredProjects.slice(start, start + PAGE_SIZE);
+  }, [filteredProjects, currentPage]);
+
   const isFirstMount = React.useRef(true);
 
   React.useEffect(() => {
@@ -209,6 +246,18 @@ export default function ProjectsPage() {
             <option value="Low">Low</option>
           </Select>
 
+          <Select
+            value={deadlineFilter}
+            onChange={(e) => setDeadlineFilter(e.target.value)}
+            aria-label="Filter projects by deadline"
+            className="w-40"
+          >
+            <option value="">All Deadlines</option>
+            <option value="overdue">Overdue</option>
+            <option value="week">Due This Week</option>
+            <option value="month">Due This Month</option>
+          </Select>
+
           <div
             role="group"
             aria-label="Project view mode"
@@ -261,7 +310,7 @@ export default function ProjectsPage() {
             />
           ))}
         </div>
-      ) : projects.length === 0 ? (
+      ) : filteredProjects.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center shadow-sm">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100">
             <Briefcase className="h-6 w-6" />
@@ -287,8 +336,9 @@ export default function ProjectsPage() {
           </div>
         </div>
       ) : viewMode === "grid" ? (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((project) => {
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {paginatedProjects.map((project) => {
             const statusBadge = getStatusBadgeVariant(project.status);
             const priorityBadge = getPriorityBadgeVariant(project.priority);
             const clientName =
@@ -405,9 +455,17 @@ export default function ProjectsPage() {
               </Card>
             );
           })}
+          </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredProjects.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+          />
         </div>
       ) : (
-        <Card className="shadow-sm border border-slate-200/80 rounded-2xl overflow-hidden">
+        <div className="space-y-4">
+          <Card className="shadow-sm border border-slate-200/80 rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
@@ -423,7 +481,7 @@ export default function ProjectsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {projects.map((proj) => {
+                {paginatedProjects.map((proj) => {
                   const statusBadge = getStatusBadgeVariant(proj.status);
                   const priorityBadge = getPriorityBadgeVariant(proj.priority);
                   const clientName =
@@ -512,6 +570,13 @@ export default function ProjectsPage() {
             </table>
           </div>
         </Card>
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredProjects.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={setCurrentPage}
+        />
+      </div>
       )}
 
       <ProjectFormModal

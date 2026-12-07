@@ -1,4 +1,5 @@
 import * as React from "react";
+import Link from "next/link";
 import { LucideIcon } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -11,6 +12,7 @@ interface StatCardProps {
   iconColor?: string;
   trend?: string;
   trendUp?: boolean;
+  href?: string;
 }
 
 export function StatCard({
@@ -21,9 +23,10 @@ export function StatCard({
   iconColor = "text-indigo-600 bg-indigo-50 border-indigo-100",
   trend,
   trendUp,
+  href,
 }: StatCardProps) {
-  return (
-    <Card className="hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 shadow-sm border border-slate-200/80 group">
+  const cardContent = (
+    <Card className="hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 shadow-sm border border-slate-200/80 group h-full">
       <CardContent className="p-5">
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -66,4 +69,14 @@ export function StatCard({
       </CardContent>
     </Card>
   );
+
+  if (href) {
+    return (
+      <Link href={href} className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 rounded-2xl">
+        {cardContent}
+      </Link>
+    );
+  }
+
+  return cardContent;
 }

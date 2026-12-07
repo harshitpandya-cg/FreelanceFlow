@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { motion, MotionConfig } from "framer-motion";
 import {
   Users,
   Briefcase,
@@ -15,8 +16,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatCard } from "@/components/dashboard/StatCard";
-import { RevenueChart } from "@/components/dashboard/RevenueChart";
-import { StatusDistributionChart } from "@/components/dashboard/StatusDistributionChart";
+import dynamic from "next/dynamic";
+
+const RevenueChart = dynamic(
+  () => import("@/components/dashboard/RevenueChart").then((m) => m.RevenueChart),
+  { ssr: false, loading: () => <Skeleton className="h-[360px] w-full rounded-2xl" /> }
+);
+const StatusDistributionChart = dynamic(
+  () => import("@/components/dashboard/StatusDistributionChart").then((m) => m.StatusDistributionChart),
+  { ssr: false, loading: () => <Skeleton className="h-[360px] w-full rounded-2xl" /> }
+);
 import { UpcomingDeadlines } from "@/components/dashboard/UpcomingDeadlines";
 import { RecentProjects } from "@/components/dashboard/RecentProjects";
 import { RecentPayments } from "@/components/dashboard/RecentPayments";
@@ -61,7 +70,13 @@ export default function DashboardPage() {
   }, [fetchDashboardStats]);
 
   return (
-    <div className="space-y-6">
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2, ease: "easeOut" }}
+        className="space-y-6"
+      >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">
@@ -104,6 +119,7 @@ export default function DashboardPage() {
             subtitle="Active and past clients"
             icon={Users}
             iconColor="text-indigo-600 bg-indigo-50/80 border-indigo-100"
+            href="/clients"
           />
           <StatCard
             title="Active Projects"
@@ -111,6 +127,7 @@ export default function DashboardPage() {
             subtitle="In planning or progress"
             icon={Briefcase}
             iconColor="text-blue-600 bg-blue-50/80 border-blue-100"
+            href="/projects?status=In%20Progress"
           />
           <StatCard
             title="Completed Projects"
@@ -118,6 +135,7 @@ export default function DashboardPage() {
             subtitle="Delivered successfully"
             icon={CheckCircle}
             iconColor="text-emerald-600 bg-emerald-50/80 border-emerald-100"
+            href="/projects?status=Completed"
           />
           <StatCard
             title="Pending Invoices"
@@ -125,6 +143,7 @@ export default function DashboardPage() {
             subtitle="Awaiting payment"
             icon={Clock}
             iconColor="text-amber-600 bg-amber-50/80 border-amber-100"
+            href="/payments"
           />
           <StatCard
             title="Total Revenue"
@@ -134,6 +153,7 @@ export default function DashboardPage() {
             iconColor="text-emerald-600 bg-emerald-50/80 border-emerald-100"
             trend="Verified income"
             trendUp
+            href="/reports"
           />
         </div>
       )}
@@ -175,6 +195,7 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
-    </div>
+      </motion.div>
+    </MotionConfig>
   );
 }

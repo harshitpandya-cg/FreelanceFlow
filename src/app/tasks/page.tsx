@@ -13,6 +13,8 @@ import {
   Trash2,
   Briefcase,
   X,
+  List,
+  Columns3,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,6 +23,7 @@ import { Select } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Pagination } from "@/components/ui/pagination";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { DbStatusBanner } from "@/components/layout/DbStatusBanner";
 import { TaskType } from "@/types";
@@ -32,10 +35,13 @@ import {
 import { getCachedData, setCachedData, invalidateCache } from "@/lib/cache";
 
 const TASKS_CACHE_KEY = "/api/tasks?";
+const PAGE_SIZE = 10;
 
 export default function TasksPage() {
   const initialCached = getCachedData<TaskType[]>(TASKS_CACHE_KEY);
   const [tasks, setTasks] = React.useState<TaskType[]>(initialCached || []);
+  const [viewMode, setViewMode] = React.useState<"list" | "kanban">("list");
+  const [currentPage, setCurrentPage] = React.useState(1);
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("");
   const [priorityFilter, setPriorityFilter] = React.useState("");
@@ -47,6 +53,15 @@ export default function TasksPage() {
   const [taskToDelete, setTaskToDelete] = React.useState<TaskType | null>(null);
   const [isDeleteAllOpen, setIsDeleteAllOpen] = React.useState(false);
   const [isDeletingAll, setIsDeletingAll] = React.useState(false);
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [search, statusFilter, priorityFilter]);
+
+  const paginatedTasks = React.useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return tasks.slice(start, start + PAGE_SIZE);
+  }, [tasks, currentPage]);
+
   const isFirstMount = React.useRef(true);
 
   const fetchTasks = React.useCallback(async () => {
@@ -304,9 +319,86 @@ export default function TasksPage() {
             <option value="Medium">Medium</option>
             <option value="Low">Low</option>
           </Select>
+
+          <div className="flex items-center rounded-xl border border-slate-200 bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              aria-label="List view"
+              className={`rounded-lg p-1.5 transition-colors ${
+                viewMode === "list" ? "bg-indigo-50 text-indigo-600" : "text-slate-400 hover:text-slate-700"
+              }`}
+            >
+              <List className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("kanban")}
+              aria-label="Kanban view"
+              className={`rounded-lg p-1.5 transition-colors ${
+                viewMode === "kanban" ? "bg-indigo-50 text-indigo-600" : "text-slate-400 hover:text-slate-700"
+              }`}
+            >
+              <Columns3 className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
 
+      {viewMode === "kanban" && !isLoading && tasks.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {(["To Do", "In Progress", "Completed"] as const).map((colStatus) => {
+            const colTasks = tasks.filter((t) => t.status === colStatus);
+            return (
+              <div key={colStatus} className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    {colStatus}
+                  </h3>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 border border-slate-200/80">
+                    {colTasks.length}
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  {colTasks.map((task) => {
+                    const projTitle = typeof task.project === "object" ? task.project?.title : "Project";
+                    const isOverdue =
+                      task.dueDate && new Date(task.dueDate) < new Date() && task.status !== "Completed";
+                    return (
+                      <Card key={task._id} className="p-3.5 border-slate-200/80 bg-white shadow-sm space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold text-slate-900 line-clamp-2">{task.title}</p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTaskToEdit(task);
+                              setIsFormOpen(true);
+                            }}
+                            aria-label={`Edit ${task.title}`}
+                            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 shrink-0"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <p className="text-xs text-slate-500 truncate">{projTitle}</p>
+                        <div className="flex items-center justify-between pt-1">
+                          <span className={`text-[11px] font-medium ${isOverdue ? "text-rose-600 font-semibold" : "text-slate-400"}`}>
+                            {task.dueDate ? formatDate(task.dueDate) : "No due date"}
+                          </span>
+                          <span className="text-[11px] font-semibold text-slate-500">{task.priority}</span>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                  {colTasks.length === 0 && (
+                    <p className="text-xs text-slate-400 text-center py-6">No tasks</p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
       <Card className="shadow-sm border border-slate-200/80 rounded-2xl overflow-hidden">
         {isLoading ? (
           <div className="p-6 space-y-4">
@@ -336,7 +428,7 @@ export default function TasksPage() {
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {tasks.map((task) => {
+            {paginatedTasks.map((task) => {
               const pBadge = getPriorityBadgeVariant(task.priority);
               const sBadge = getStatusBadgeVariant(task.status);
               const isCompleted = task.status === "Completed";
@@ -479,6 +571,15 @@ export default function TasksPage() {
           </div>
         )}
       </Card>
+      )}
+      {viewMode === "list" && !isLoading && (
+        <Pagination
+          currentPage={currentPage}
+          totalItems={tasks.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={setCurrentPage}
+        />
+      )}
 
       <TaskFormModal
         isOpen={isFormOpen}

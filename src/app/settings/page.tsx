@@ -38,6 +38,40 @@ export default function SettingsPage() {
 
   const [isSeeding, setIsSeeding] = React.useState(false);
   const [seedResult, setSeedResult] = React.useState<string | null>(null);
+  const [unclaimedCount, setUnclaimedCount] = React.useState(0);
+  const [isClaimDialogOpen, setIsClaimDialogOpen] = React.useState(false);
+  const [isClaiming, setIsClaiming] = React.useState(false);
+
+  React.useEffect(() => {
+    fetch("/api/workspace/claim")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.data?.hasUnclaimed) {
+          setUnclaimedCount(data.data.count || 0);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleClaimWorkspaceData = async () => {
+    setIsClaiming(true);
+    try {
+      const res = await fetch("/api/workspace/claim", { method: "POST" });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(data.message || "Legacy workspace data claimed!");
+        setUnclaimedCount(0);
+        invalidateCache();
+      } else {
+        toast.error(data.error || "Failed to claim legacy data");
+      }
+    } catch {
+      toast.error("Network error while claiming data");
+    } finally {
+      setIsClaiming(false);
+      setIsClaimDialogOpen(false);
+    }
+  };
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -278,6 +312,39 @@ export default function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {unclaimedCount > 0 && (
+        <Card className="border-amber-200 bg-amber-50/40 shadow-sm rounded-2xl">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-bold text-amber-900 flex items-center gap-2">
+              <Database className="h-4 w-4 text-amber-600" />
+              Claim Existing Workspace Data
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p className="text-sm text-amber-800">
+              There are <span className="font-bold">{unclaimedCount}</span> legacy records without an owner. You can claim them into your account once.
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => setIsClaimDialogOpen(true)}
+              className="border-amber-300 text-amber-900 hover:bg-amber-100 shrink-0"
+            >
+              Claim Existing Data
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <ConfirmDialog
+        isOpen={isClaimDialogOpen}
+        onClose={() => setIsClaimDialogOpen(false)}
+        onConfirm={handleClaimWorkspaceData}
+        title="Claim Legacy Workspace Data"
+        description={`This will assign ${unclaimedCount} unclaimed records to your account. This is a one-time action and cannot be undone.`}
+        confirmText="Claim Data"
+        isLoading={isClaiming}
+      />
     </div>
   );
 }

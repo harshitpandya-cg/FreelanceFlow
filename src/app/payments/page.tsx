@@ -17,8 +17,10 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Pagination } from "@/components/ui/pagination";
 import { PaymentFormModal } from "@/components/payments/PaymentFormModal";
 import { DbStatusBanner } from "@/components/layout/DbStatusBanner";
 import { PaymentType, ProjectType } from "@/types";
@@ -27,12 +29,16 @@ import { getCachedData, setCachedData, invalidateCache } from "@/lib/cache";
 
 const PAYMENTS_CACHE_KEY = "/api/payments";
 const PROJECTS_CACHE_KEY = "/api/projects?";
+const PAGE_SIZE = 10;
 
 export default function PaymentsPage() {
   const cachedPayments = getCachedData<PaymentType[]>(PAYMENTS_CACHE_KEY);
   const cachedProjects = getCachedData<ProjectType[]>(PROJECTS_CACHE_KEY);
   const [payments, setPayments] = React.useState<PaymentType[]>(cachedPayments || []);
   const [projects, setProjects] = React.useState<ProjectType[]>(cachedProjects || []);
+  const [dateRange, setDateRange] = React.useState<"all" | "30d" | "90d" | "year">("all");
+  const [methodFilter, setMethodFilter] = React.useState("");
+  const [currentPage, setCurrentPage] = React.useState(1);
   const [isLoading, setIsLoading] = React.useState(!cachedPayments);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -40,6 +46,38 @@ export default function PaymentsPage() {
   const [paymentToEdit, setPaymentToEdit] = React.useState<PaymentType | null>(null);
   const [paymentToDelete, setPaymentToDelete] = React.useState<PaymentType | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
+
+  const filteredPayments = React.useMemo(() => {
+    const now = new Date();
+    return payments.filter((p) => {
+      if (methodFilter && p.paymentMethod !== methodFilter) return false;
+      if (dateRange === "all") return true;
+      const d = new Date(p.paymentDate);
+      if (dateRange === "30d") {
+        const cutoff = new Date();
+        cutoff.setDate(now.getDate() - 30);
+        return d >= cutoff;
+      }
+      if (dateRange === "90d") {
+        const cutoff = new Date();
+        cutoff.setDate(now.getDate() - 90);
+        return d >= cutoff;
+      }
+      if (dateRange === "year") {
+        return d.getFullYear() === now.getFullYear();
+      }
+      return true;
+    });
+  }, [payments, dateRange, methodFilter]);
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [dateRange, methodFilter]);
+
+  const paginatedPayments = React.useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredPayments.slice(start, start + PAGE_SIZE);
+  }, [filteredPayments, currentPage]);
 
   const fetchPaymentsAndProjects = React.useCallback(async () => {
     if (!getCachedData<PaymentType[]>(PAYMENTS_CACHE_KEY)) {
@@ -177,6 +215,35 @@ export default function PaymentsPage() {
         </Card>
       </div>
 
+      <div className="flex flex-wrap items-center justify-end gap-2.5">
+        <Select
+          value={dateRange}
+          onChange={(e) => setDateRange(e.target.value as any)}
+          aria-label="Filter payments by date range"
+          className="w-40 bg-white text-xs h-9"
+        >
+          <option value="all">All Time</option>
+          <option value="30d">Last 30 Days</option>
+          <option value="90d">Last 90 Days</option>
+          <option value="year">This Year</option>
+        </Select>
+        <Select
+          value={methodFilter}
+          onChange={(e) => setMethodFilter(e.target.value)}
+          aria-label="Filter payments by method"
+          className="w-40 bg-white text-xs h-9"
+        >
+          <option value="">All Methods</option>
+          <option value="Bank Transfer">Bank Transfer</option>
+          <option value="Credit Card">Credit Card</option>
+          <option value="PayPal">PayPal</option>
+          <option value="Stripe">Stripe</option>
+          <option value="Cash">Cash</option>
+          <option value="Crypto">Crypto</option>
+          <option value="Other">Other</option>
+        </Select>
+      </div>
+
       <Card className="shadow-sm border border-slate-200/80 rounded-2xl overflow-hidden">
         {isLoading ? (
           <div className="p-6 space-y-4">
@@ -184,7 +251,7 @@ export default function PaymentsPage() {
               <Skeleton key={i} className="h-12 rounded-xl" />
             ))}
           </div>
-        ) : payments.length === 0 ? (
+        ) : filteredPayments.length === 0 ? (
           <div className="p-12 text-center text-slate-400">
             <CreditCard className="mx-auto h-10 w-10 text-slate-300 stroke-[1.5]" />
             <h3 className="mt-3 text-sm font-bold text-slate-800">
@@ -221,7 +288,7 @@ export default function PaymentsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {payments.map((p) => {
+                {paginatedPayments.map((p) => {
                   const clientName =
                     typeof p.client === "object"
                       ? p.client?.fullName || p.client?.companyName
@@ -312,6 +379,15 @@ export default function PaymentsPage() {
           </div>
         )}
       </Card>
+
+      {!isLoading && (
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredPayments.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={setCurrentPage}
+        />
+      )}
 
       <PaymentFormModal
         isOpen={isFormOpen}

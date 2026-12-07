@@ -19,10 +19,18 @@ interface RevenueChartProps {
 
 export function RevenueChart({ data }: RevenueChartProps) {
   const [isMounted, setIsMounted] = React.useState(false);
+  const [range, setRange] = React.useState<"3M" | "6M" | "ALL">("6M");
 
   React.useEffect(() => {
     setIsMounted(true);
   }, []);
+
+  const filteredData = React.useMemo(() => {
+    if (!data || data.length === 0) return [];
+    if (range === "3M") return data.slice(-3);
+    if (range === "6M") return data.slice(-6);
+    return data;
+  }, [data, range]);
 
   if (!isMounted) {
     return (
@@ -32,7 +40,7 @@ export function RevenueChart({ data }: RevenueChartProps) {
     );
   }
 
-  const hasData = data && data.length > 0 && data.some((d) => d.earnings > 0);
+  const hasData = filteredData && filteredData.length > 0 && filteredData.some((d) => d.earnings > 0);
 
   return (
     <Card className="h-[360px] flex flex-col shadow-sm border border-slate-200/80">
@@ -46,9 +54,22 @@ export function RevenueChart({ data }: RevenueChartProps) {
               Cash flow performance from completed and milestone payments
             </p>
           </div>
-          <span className="text-xs text-slate-500 font-semibold bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200/60 shadow-sm">
-            Past 6 Months
-          </span>
+          <div className="flex items-center gap-1 rounded-lg bg-slate-100/80 p-0.5 border border-slate-200/60">
+            {(["3M", "6M", "ALL"] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRange(r)}
+                className={`px-2 py-0.5 text-[11px] font-semibold rounded-md transition-colors ${
+                  range === r
+                    ? "bg-white text-indigo-600 shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {r === "ALL" ? "All" : r}
+              </button>
+            ))}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="flex-1 pb-4 pt-2">
@@ -63,7 +84,7 @@ export function RevenueChart({ data }: RevenueChartProps) {
           <div className="h-[250px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
-                data={data}
+                data={filteredData}
                 margin={{ top: 12, right: 12, left: -18, bottom: 0 }}
               >
                 <defs>

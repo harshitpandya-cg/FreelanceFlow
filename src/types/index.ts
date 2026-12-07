@@ -59,6 +59,7 @@ export interface DeliverableType {
   submissionDate?: string;
   fileUrl?: string;
   status: DeliverableStatus;
+  feedback?: string;
   createdAt: string;
   updatedAt: string;
 }

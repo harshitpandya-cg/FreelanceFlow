@@ -14,24 +14,32 @@ import {
   Trash2,
   ArrowRight,
   X,
+  LayoutGrid,
+  List,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Pagination } from "@/components/ui/pagination";
 import { ClientFormModal } from "@/components/clients/ClientFormModal";
 import { DbStatusBanner } from "@/components/layout/DbStatusBanner";
 import { ClientType } from "@/types";
 import { getCachedData, setCachedData, invalidateCache } from "@/lib/cache";
 
 const CLIENTS_CACHE_KEY = "/api/clients";
+const PAGE_SIZE = 9;
 
 export default function ClientsPage() {
   const initialCached = getCachedData<ClientType[]>(CLIENTS_CACHE_KEY);
   const [clients, setClients] = React.useState<ClientType[]>(initialCached || []);
   const [search, setSearch] = React.useState("");
+  const [sortBy, setSortBy] = React.useState<"newest" | "name-asc" | "name-desc" | "company">("newest");
+  const [viewMode, setViewMode] = React.useState<"grid" | "table">("grid");
+  const [currentPage, setCurrentPage] = React.useState(1);
   const [isLoading, setIsLoading] = React.useState(!initialCached);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -39,6 +47,25 @@ export default function ClientsPage() {
   const [clientToEdit, setClientToEdit] = React.useState<ClientType | null>(null);
   const [clientToDelete, setClientToDelete] = React.useState<ClientType | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
+  const sortedClients = React.useMemo(() => {
+    const list = [...clients];
+    if (sortBy === "name-asc") return list.sort((a, b) => a.fullName.localeCompare(b.fullName));
+    if (sortBy === "name-desc") return list.sort((a, b) => b.fullName.localeCompare(a.fullName));
+    if (sortBy === "company") {
+      return list.sort((a, b) => (a.companyName || "").localeCompare(b.companyName || ""));
+    }
+    return list;
+  }, [clients, sortBy]);
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [search, sortBy]);
+
+  const paginatedClients = React.useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return sortedClients.slice(start, start + PAGE_SIZE);
+  }, [sortedClients, currentPage]);
+
   const isFirstMount = React.useRef(true);
 
   const fetchClients = React.useCallback(async () => {
@@ -160,6 +187,41 @@ export default function ClientsPage() {
             </button>
           )}
         </div>
+        <div className="flex items-center gap-2">
+          <Select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as any)}
+            aria-label="Sort clients"
+            className="w-40"
+          >
+            <option value="newest">Newest First</option>
+            <option value="name-asc">Name (A-Z)</option>
+            <option value="name-desc">Name (Z-A)</option>
+            <option value="company">Company (A-Z)</option>
+          </Select>
+          <div className="flex items-center rounded-xl border border-slate-200 bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              aria-label="Grid view"
+              className={`rounded-lg p-1.5 transition-colors ${
+                viewMode === "grid" ? "bg-indigo-50 text-indigo-600" : "text-slate-400 hover:text-slate-700"
+              }`}
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              aria-label="Table view"
+              className={`rounded-lg p-1.5 transition-colors ${
+                viewMode === "table" ? "bg-indigo-50 text-indigo-600" : "text-slate-400 hover:text-slate-700"
+              }`}
+            >
+              <List className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
       </div>
 
       {isLoading ? (
@@ -199,9 +261,75 @@ export default function ClientsPage() {
             )}
           </div>
         </div>
+      ) : viewMode === "table" ? (
+        <div className="space-y-4">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Client</th>
+                  <th className="px-4 py-3">Company</th>
+                  <th className="px-4 py-3">Email</th>
+                  <th className="px-4 py-3">Phone</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {paginatedClients.map((client) => (
+                  <tr key={client._id} className="hover:bg-slate-50/60 transition-colors">
+                    <td className="px-4 py-3 font-semibold text-slate-900">
+                      <Link href={`/clients/${client._id}`} className="hover:text-indigo-600">
+                        {client.fullName}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">{client.companyName || "—"}</td>
+                    <td className="px-4 py-3 text-slate-600">{client.email}</td>
+                    <td className="px-4 py-3 text-slate-600">{client.phone || "—"}</td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <Link
+                          href={`/clients/${client._id}`}
+                          className="rounded-lg px-2.5 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50"
+                        >
+                          Details
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClientToEdit(client);
+                            setIsFormOpen(true);
+                          }}
+                          aria-label={`Edit ${client.fullName}`}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setClientToDelete(client)}
+                          aria-label={`Delete ${client.fullName}`}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={sortedClients.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+          />
+        </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {clients.map((client) => (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {paginatedClients.map((client) => (
             <Card
               key={client._id}
               className="hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,border-color] duration-150 flex flex-col justify-between group shadow-sm border border-slate-200/80 rounded-2xl overflow-hidden"
@@ -301,6 +429,13 @@ export default function ClientsPage() {
               </div>
             </Card>
           ))}
+          </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={sortedClients.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+          />
         </div>
       )}
 

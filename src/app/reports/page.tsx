@@ -11,6 +11,7 @@ import {
   Briefcase,
   Users,
   RefreshCw,
+  Download,
 } from "lucide-react";
 import {
   BarChart,
@@ -118,6 +119,25 @@ export default function ReportsPage() {
     }
   };
 
+  const handleExportCsv = () => {
+    if (!data) return;
+    const rows: string[] = [
+      "Section,Label,Value,Count",
+      `Summary,Total Earnings,${data.totalEarnings},${data.totalPaymentsCount}`,
+      `Summary,Outstanding Payments,${data.outstandingPayments},${data.totalProjectsCount}`,
+      ...data.monthlyRevenue.map((m) => `Monthly Revenue,"${m.month}",${m.amount},`),
+      ...data.clientEarnings.map((c) => `Client Earnings,"${c.name}",${c.earnings},${c.count}`),
+      ...data.projectStatusDistribution.map((s) => `Project Status,"${s.name}",${s.value},`),
+    ];
+    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `freelanceflow-report-${new Date().toISOString().split("T")[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -181,6 +201,16 @@ export default function ReportsPage() {
                   <option value="On Hold">On Hold</option>
                   <option value="Completed">Completed</option>
                 </Select>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExportCsv}
+                  disabled={!data}
+                  className="h-9 gap-1.5 text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export CSV</span>
+                </Button>
               </div>
             </div>
 
@@ -467,7 +497,26 @@ export default function ReportsPage() {
                 const total = data.totalEarnings || 1;
                 const percentage = Math.round((client.earnings / total) * 100);
 
-                return (
+                const handleExportCsv = () => {
+    if (!data) return;
+    const rows: string[] = [
+      "Section,Label,Value,Count",
+      `Summary,Total Earnings,${data.totalEarnings},${data.totalPaymentsCount}`,
+      `Summary,Outstanding Payments,${data.outstandingPayments},${data.totalProjectsCount}`,
+      ...data.monthlyRevenue.map((m) => `Monthly Revenue,"${m.month}",${m.amount},`),
+      ...data.clientEarnings.map((c) => `Client Earnings,"${c.name}",${c.earnings},${c.count}`),
+      ...data.projectStatusDistribution.map((s) => `Project Status,"${s.name}",${s.value},`),
+    ];
+    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `freelanceflow-report-${new Date().toISOString().split("T")[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
                   <div
                     key={client.name}
                     className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 px-2 -mx-2 rounded-xl transition-colors"

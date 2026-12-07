@@ -21,6 +21,7 @@ const deliverableFormSchema = z.object({
   status: z
     .enum(["Pending", "Submitted", "Approved", "Revision Required"])
     .default("Pending"),
+  feedback: z.string().optional(),
 });
 
 type DeliverableFormData = z.infer<typeof deliverableFormSchema>;
@@ -101,6 +102,7 @@ export function DeliverableFormModal({
         submissionDate: formatDateForInput(deliverableToEdit.submissionDate),
         fileUrl: deliverableToEdit.fileUrl || "",
         status: deliverableToEdit.status || "Pending",
+        feedback: deliverableToEdit.feedback || "",
       });
     } else {
       reset({
@@ -110,6 +112,7 @@ export function DeliverableFormModal({
         submissionDate: "",
         fileUrl: "",
         status: "Pending",
+        feedback: "",
       });
     }
   }, [deliverableToEdit, defaultProjectId, reset, isOpen]);
@@ -237,6 +240,17 @@ export function DeliverableFormModal({
             rows={2}
             placeholder="Included components, version change notes, feedback..."
             {...register("description")}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-slate-700">
+            Client Feedback / Review Notes
+          </label>
+          <Textarea
+            rows={2}
+            placeholder="Optional client feedback or revision notes..."
+            {...register("feedback")}
           />
         </div>
 
