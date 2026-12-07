@@ -4,6 +4,7 @@ import connectToDatabase from "@backend/config/db";
 import Project from "@backend/models/Project";
 import Client from "@backend/models/Client";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,9 @@ const projectSchema = z.object({
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search") || searchParams.get("q") || "";
@@ -30,7 +34,7 @@ export async function GET(request: NextRequest) {
     const priority = searchParams.get("priority") || "";
     const clientId = searchParams.get("client") || "";
 
-    const query: Record<string, any> = {};
+    const query: Record<string, any> = { ownerId: userId };
 
     if (search.trim()) {
       query.$or = [
@@ -64,17 +68,21 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const body = await request.json();
     const validatedData = projectSchema.parse(body);
 
-    const clientExists = await Client.findById(validatedData.client);
+    const clientExists = await Client.findOne({ _id: validatedData.client, ownerId: userId });
     if (!clientExists) {
       return errorResponse("Selected client does not exist", 400);
     }
 
     const newProject = await Project.create({
       ...validatedData,
+      ownerId: userId,
       startDate: validatedData.startDate ? new Date(validatedData.startDate) : null,
       deadline: validatedData.deadline ? new Date(validatedData.deadline) : null,
     });

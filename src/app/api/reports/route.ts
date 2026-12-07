@@ -4,23 +4,27 @@ import Client from "@backend/models/Client";
 import Project from "@backend/models/Project";
 import Payment from "@backend/models/Payment";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { searchParams } = new URL(request.url);
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
     const statusParam = searchParams.get("status");
 
-    const projectQuery: Record<string, any> = {};
+    const projectQuery: Record<string, any> = { ownerId: userId };
     if (statusParam && statusParam !== "all") {
       projectQuery.status = statusParam;
     }
 
-    const paymentQuery: Record<string, any> = {};
+    const paymentQuery: Record<string, any> = { ownerId: userId };
     if (startDateParam || endDateParam) {
       paymentQuery.paymentDate = {};
       if (startDateParam) {
@@ -34,7 +38,7 @@ export async function GET(request: NextRequest) {
     }
 
     const [clients, projects, payments] = await Promise.all([
-      Client.find().lean(),
+      Client.find({ ownerId: userId }).lean(),
       Project.find(projectQuery).populate("client", "fullName companyName").lean(),
       Payment.find(paymentQuery)
         .populate("client", "fullName companyName")

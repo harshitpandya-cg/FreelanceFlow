@@ -5,6 +5,7 @@ import Task from "@backend/models/Task";
 import Project from "@backend/models/Project";
 import { updateProjectProgress } from "@backend/utils/projectProgress";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,9 @@ const taskSchema = z.object({
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get("project");
@@ -26,7 +30,7 @@ export async function GET(request: NextRequest) {
     const priority = searchParams.get("priority");
     const search = searchParams.get("search") || searchParams.get("q") || "";
 
-    const query: Record<string, any> = {};
+    const query: Record<string, any> = { ownerId: userId };
 
     if (projectId) {
       query.project = projectId;
@@ -57,17 +61,21 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const body = await request.json();
     const validatedData = taskSchema.parse(body);
 
-    const projectExists = await Project.findById(validatedData.project);
+    const projectExists = await Project.findOne({ _id: validatedData.project, ownerId: userId });
     if (!projectExists) {
       return errorResponse("Associated project does not exist", 400);
     }
 
     const newTask = await Task.create({
       ...validatedData,
+      ownerId: userId,
       dueDate: validatedData.dueDate ? new Date(validatedData.dueDate) : null,
     });
 
@@ -89,13 +97,16 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
-    const tasks = await Task.find({}, "project").lean();
+    const tasks = await Task.find({ ownerId: userId }, "project").lean();
     const projectIds = Array.from(
       new Set(tasks.map((t) => t.project?.toString()).filter(Boolean))
     );
 
-    const deleteResult = await Task.deleteMany({});
+    const deleteResult = await Task.deleteMany({ ownerId: userId });
 
     for (const projId of projectIds) {
       await updateProjectProgress(projId);

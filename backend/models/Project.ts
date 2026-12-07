@@ -4,6 +4,7 @@ export type ProjectPriority = "Low" | "Medium" | "High";
 export type ProjectStatus = "Planning" | "In Progress" | "On Hold" | "Completed" | "Cancelled";
 
 export interface IProject extends Document {
+  ownerId?: Types.ObjectId | null;
   title: string;
   description?: string;
   client: Types.ObjectId;
@@ -19,6 +20,12 @@ export interface IProject extends Document {
 
 const ProjectSchema: Schema<IProject> = new Schema(
   {
+    ownerId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+      default: null,
+    },
     title: {
       type: String,
       required: [true, "Project title is required"],

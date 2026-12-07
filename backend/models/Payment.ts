@@ -10,8 +10,10 @@ export type PaymentMethod =
   | "Other";
 
 export interface IPayment extends Document {
+  ownerId?: Types.ObjectId | null;
   client: Types.ObjectId;
   project: Types.ObjectId;
+  invoiceId?: Types.ObjectId | null;
   amount: number;
   paymentDate: Date;
   paymentMethod: PaymentMethod;
@@ -22,6 +24,12 @@ export interface IPayment extends Document {
 
 const PaymentSchema: Schema<IPayment> = new Schema(
   {
+    ownerId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+      default: null,
+    },
     client: {
       type: Schema.Types.ObjectId,
       ref: "Client",
@@ -31,6 +39,12 @@ const PaymentSchema: Schema<IPayment> = new Schema(
       type: Schema.Types.ObjectId,
       ref: "Project",
       required: [true, "Project reference is required"],
+    },
+    invoiceId: {
+      type: Schema.Types.ObjectId,
+      ref: "Invoice",
+      default: null,
+      index: true,
     },
     amount: {
       type: Number,

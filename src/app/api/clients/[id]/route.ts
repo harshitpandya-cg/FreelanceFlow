@@ -7,6 +7,7 @@ import Payment from "@backend/models/Payment";
 import Task from "@backend/models/Task";
 import Deliverable from "@backend/models/Deliverable";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 const updateClientSchema = z.object({
   fullName: z.string().min(1, "Full name is required").optional(),
@@ -22,13 +23,16 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
 
     const [client, projects, payments] = await Promise.all([
-      Client.findById(id).lean(),
-      Project.find({ client: id }).sort({ createdAt: -1 }).lean(),
-      Payment.find({ client: id }).lean(),
+      Client.findOne({ _id: id, ownerId: userId }).lean(),
+      Project.find({ client: id, ownerId: userId }).sort({ createdAt: -1 }).lean(),
+      Payment.find({ client: id, ownerId: userId }).lean(),
     ]);
 
     if (!client) {
@@ -56,15 +60,22 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
     const body = await request.json();
     const validatedData = updateClientSchema.parse(body);
 
-    const updatedClient = await Client.findByIdAndUpdate(id, validatedData, {
-      new: true,
-      runValidators: true,
-    });
+    const updatedClient = await Client.findOneAndUpdate(
+      { _id: id, ownerId: userId },
+      validatedData,
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
 
     if (!updatedClient) {
       return errorResponse("Client not found", 404);
@@ -84,22 +95,25 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
 
-    const deletedClient = await Client.findByIdAndDelete(id);
+    const deletedClient = await Client.findOneAndDelete({ _id: id, ownerId: userId });
     if (!deletedClient) {
       return errorResponse("Client not found", 404);
     }
 
-    const clientProjects = await Project.find({ client: id }).select("_id");
+    const clientProjects = await Project.find({ client: id, ownerId: userId }).select("_id");
     const projectIds = clientProjects.map((p) => p._id);
 
     await Promise.all([
-      Project.deleteMany({ client: id }),
-      Payment.deleteMany({ client: id }),
-      Task.deleteMany({ project: { $in: projectIds } }),
-      Deliverable.deleteMany({ project: { $in: projectIds } }),
+      Project.deleteMany({ client: id, ownerId: userId }),
+      Payment.deleteMany({ client: id, ownerId: userId }),
+      Task.deleteMany({ project: { $in: projectIds }, ownerId: userId }),
+      Deliverable.deleteMany({ project: { $in: projectIds }, ownerId: userId }),
     ]);
 
     return successResponse(null, "Client and associated records deleted successfully");

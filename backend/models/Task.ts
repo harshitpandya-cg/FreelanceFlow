@@ -4,6 +4,7 @@ export type TaskStatus = "To Do" | "In Progress" | "Completed";
 export type TaskPriority = "Low" | "Medium" | "High";
 
 export interface ITask extends Document {
+  ownerId?: Types.ObjectId | null;
   title: string;
   project: Types.ObjectId;
   status: TaskStatus;
@@ -16,6 +17,12 @@ export interface ITask extends Document {
 
 const TaskSchema: Schema<ITask> = new Schema(
   {
+    ownerId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+      default: null,
+    },
     title: {
       type: String,
       required: [true, "Task title is required"],

@@ -4,17 +4,21 @@ import Client from "@backend/models/Client";
 import Project from "@backend/models/Project";
 import Payment from "@backend/models/Payment";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
 
     const [clientsCount, projects, payments] = await Promise.all([
-      Client.countDocuments(),
-      Project.find().populate("client", "fullName companyName").sort({ createdAt: -1 }).lean(),
-      Payment.find()
+      Client.countDocuments({ ownerId: userId }),
+      Project.find({ ownerId: userId }).populate("client", "fullName companyName").sort({ createdAt: -1 }).lean(),
+      Payment.find({ ownerId: userId })
         .populate("client", "fullName companyName")
         .populate("project", "title")
         .sort({ paymentDate: -1 })

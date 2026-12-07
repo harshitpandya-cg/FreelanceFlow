@@ -4,6 +4,7 @@ import connectToDatabase from "@backend/config/db";
 import Task from "@backend/models/Task";
 import { updateProjectProgress } from "@backend/utils/projectProgress";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 const updateTaskSchema = z.object({
   title: z.string().min(1, "Task title is required").optional(),
@@ -18,10 +19,13 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
 
-    const task = await Task.findById(id).populate("project", "title status client");
+    const task = await Task.findOne({ _id: id, ownerId: userId }).populate("project", "title status client");
     if (!task) {
       return errorResponse("Task not found", 404);
     }
@@ -37,6 +41,9 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
     const body = await request.json();
@@ -49,10 +56,14 @@ export async function PUT(
         : null;
     }
 
-    const updatedTask = await Task.findByIdAndUpdate(id, updatePayload, {
-      new: true,
-      runValidators: true,
-    }).populate("project", "title status client");
+    const updatedTask = await Task.findOneAndUpdate(
+      { _id: id, ownerId: userId },
+      updatePayload,
+      {
+        new: true,
+        runValidators: true,
+      }
+    ).populate("project", "title status client");
 
     if (!updatedTask) {
       return errorResponse("Task not found", 404);
@@ -77,16 +88,19 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
 
-    const task = await Task.findById(id);
+    const task = await Task.findOne({ _id: id, ownerId: userId });
     if (!task) {
       return errorResponse("Task not found", 404);
     }
 
     const projectId = task.project?.toString();
-    await Task.findByIdAndDelete(id);
+    await Task.findOneAndDelete({ _id: id, ownerId: userId });
 
     if (projectId) {
       await updateProjectProgress(projectId);

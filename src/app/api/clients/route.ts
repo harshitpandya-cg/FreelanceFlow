@@ -3,6 +3,7 @@ import { z } from "zod";
 import connectToDatabase from "@backend/config/db";
 import Client from "@backend/models/Client";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +18,14 @@ const clientSchema = z.object({
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search") || searchParams.get("q") || "";
 
-    const query: Record<string, any> = {};
+    const query: Record<string, any> = { ownerId: userId };
     if (search.trim()) {
       query.$or = [
         { fullName: { $regex: search, $options: "i" } },
@@ -39,11 +43,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const body = await request.json();
     const validatedData = clientSchema.parse(body);
 
-    const newClient = await Client.create(validatedData);
+    const newClient = await Client.create({ ...validatedData, ownerId: userId });
     return successResponse(newClient, "Client created successfully", 201);
   } catch (error) {
     if (error instanceof z.ZodError) {

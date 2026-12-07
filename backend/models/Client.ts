@@ -1,6 +1,7 @@
-import mongoose, { Schema, Document, Model } from "mongoose";
+import mongoose, { Schema, Document, Model, Types } from "mongoose";
 
 export interface IClient extends Document {
+  ownerId?: Types.ObjectId | null;
   fullName: string;
   email: string;
   phone?: string;
@@ -13,6 +14,12 @@ export interface IClient extends Document {
 
 const ClientSchema: Schema<IClient> = new Schema(
   {
+    ownerId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+      default: null,
+    },
     fullName: {
       type: String,
       required: [true, "Full name is required"],

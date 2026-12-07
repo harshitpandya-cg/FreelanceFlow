@@ -6,6 +6,7 @@ import Task from "@backend/models/Task";
 import Deliverable from "@backend/models/Deliverable";
 import Payment from "@backend/models/Payment";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 const updateProjectSchema = z.object({
   title: z.string().min(1, "Project title is required").optional(),
@@ -26,14 +27,17 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
 
     const [project, tasks, deliverables, payments] = await Promise.all([
-      Project.findById(id).populate("client").lean(),
-      Task.find({ project: id }).sort({ createdAt: -1 }).lean(),
-      Deliverable.find({ project: id }).sort({ createdAt: -1 }).lean(),
-      Payment.find({ project: id }).sort({ paymentDate: -1 }).lean(),
+      Project.findOne({ _id: id, ownerId: userId }).populate("client").lean(),
+      Task.find({ project: id, ownerId: userId }).sort({ createdAt: -1 }).lean(),
+      Deliverable.find({ project: id, ownerId: userId }).sort({ createdAt: -1 }).lean(),
+      Payment.find({ project: id, ownerId: userId }).sort({ paymentDate: -1 }).lean(),
     ]);
 
     if (!project) {
@@ -61,6 +65,9 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
     const body = await request.json();
@@ -78,10 +85,14 @@ export async function PUT(
         : null;
     }
 
-    const updatedProject = await Project.findByIdAndUpdate(id, updatePayload, {
-      new: true,
-      runValidators: true,
-    }).populate("client", "fullName email companyName");
+    const updatedProject = await Project.findOneAndUpdate(
+      { _id: id, ownerId: userId },
+      updatePayload,
+      {
+        new: true,
+        runValidators: true,
+      }
+    ).populate("client", "fullName email companyName");
 
     if (!updatedProject) {
       return errorResponse("Project not found", 404);
@@ -101,18 +112,21 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
 
-    const deletedProject = await Project.findByIdAndDelete(id);
+    const deletedProject = await Project.findOneAndDelete({ _id: id, ownerId: userId });
     if (!deletedProject) {
       return errorResponse("Project not found", 404);
     }
 
     await Promise.all([
-      Task.deleteMany({ project: id }),
-      Deliverable.deleteMany({ project: id }),
-      Payment.deleteMany({ project: id }),
+      Task.deleteMany({ project: id, ownerId: userId }),
+      Deliverable.deleteMany({ project: id, ownerId: userId }),
+      Payment.deleteMany({ project: id, ownerId: userId }),
     ]);
 
     return successResponse(null, "Project and related items deleted successfully");

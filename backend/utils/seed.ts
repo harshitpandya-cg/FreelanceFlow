@@ -5,15 +5,16 @@ import Task from "../models/Task";
 import Deliverable from "../models/Deliverable";
 import Payment from "../models/Payment";
 
-export async function seedDatabase() {
+export async function seedDatabase(ownerId?: string) {
   await connectToDatabase();
 
+  const scope = ownerId ? { ownerId } : {};
   await Promise.all([
-    Client.deleteMany({}),
-    Project.deleteMany({}),
-    Task.deleteMany({}),
-    Deliverable.deleteMany({}),
-    Payment.deleteMany({}),
+    Client.deleteMany(scope),
+    Project.deleteMany(scope),
+    Task.deleteMany(scope),
+    Deliverable.deleteMany(scope),
+    Payment.deleteMany(scope),
   ]);
 
   const client1 = await Client.create({

@@ -4,6 +4,7 @@ import connectToDatabase from "@backend/config/db";
 import Deliverable from "@backend/models/Deliverable";
 import Project from "@backend/models/Project";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -16,16 +17,20 @@ const deliverableSchema = z.object({
   status: z
     .enum(["Pending", "Submitted", "Approved", "Revision Required"])
     .default("Pending"),
+  feedback: z.string().optional().default(""),
 });
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get("project");
     const status = searchParams.get("status");
 
-    const query: Record<string, any> = {};
+    const query: Record<string, any> = { ownerId: userId };
     if (projectId) {
       query.project = projectId;
     }
@@ -45,17 +50,21 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const body = await request.json();
     const validatedData = deliverableSchema.parse(body);
 
-    const projectExists = await Project.findById(validatedData.project);
+    const projectExists = await Project.findOne({ _id: validatedData.project, ownerId: userId });
     if (!projectExists) {
       return errorResponse("Associated project does not exist", 400);
     }
 
     const newDeliverable = await Deliverable.create({
       ...validatedData,
+      ownerId: userId,
       submissionDate: validatedData.submissionDate
         ? new Date(validatedData.submissionDate)
         : null,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import connectToDatabase from "@backend/config/db";
 import Deliverable from "@backend/models/Deliverable";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 const updateDeliverableSchema = z.object({
   title: z.string().min(1, "Title is required").optional(),
@@ -12,6 +13,7 @@ const updateDeliverableSchema = z.object({
   status: z
     .enum(["Pending", "Submitted", "Approved", "Revision Required"])
     .optional(),
+  feedback: z.string().optional(),
 });
 
 export async function GET(
@@ -19,10 +21,13 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
 
-    const deliverable = await Deliverable.findById(id).populate("project");
+    const deliverable = await Deliverable.findOne({ _id: id, ownerId: userId }).populate("project");
     if (!deliverable) {
       return errorResponse("Deliverable not found", 404);
     }
@@ -38,6 +43,9 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
     const body = await request.json();
@@ -50,8 +58,8 @@ export async function PUT(
         : null;
     }
 
-    const updatedDeliverable = await Deliverable.findByIdAndUpdate(
-      id,
+    const updatedDeliverable = await Deliverable.findOneAndUpdate(
+      { _id: id, ownerId: userId },
       updatePayload,
       {
         new: true,
@@ -77,10 +85,13 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
     const { id } = params;
 
-    const deleted = await Deliverable.findByIdAndDelete(id);
+    const deleted = await Deliverable.findOneAndDelete({ _id: id, ownerId: userId });
     if (!deleted) {
       return errorResponse("Deliverable not found", 404);
     }

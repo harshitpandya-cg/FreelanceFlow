@@ -5,6 +5,7 @@ import Task from "@backend/models/Task";
 import Deliverable from "@backend/models/Deliverable";
 import Payment from "@backend/models/Payment";
 import { successResponse, errorResponse } from "@backend/utils/apiResponse";
+import { getSessionUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,9 @@ export interface AppNotification {
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return errorResponse("Unauthorized", 401);
+
     await connectToDatabase();
 
     const now = new Date();
@@ -28,10 +32,10 @@ export async function GET(request: NextRequest) {
     inTwoWeeks.setDate(now.getDate() + 14);
 
     const [projects, tasks, deliverables, payments] = await Promise.all([
-      Project.find().populate("client", "fullName companyName").sort({ deadline: 1 }).lean(),
-      Task.find().populate("project", "title").sort({ dueDate: 1 }).lean(),
-      Deliverable.find().populate("project", "title").sort({ updatedAt: -1 }).lean(),
-      Payment.find().populate("client", "fullName companyName").populate("project", "title").sort({ paymentDate: -1 }).limit(3).lean(),
+      Project.find({ ownerId: userId }).populate("client", "fullName companyName").sort({ deadline: 1 }).lean(),
+      Task.find({ ownerId: userId }).populate("project", "title").sort({ dueDate: 1 }).lean(),
+      Deliverable.find({ ownerId: userId }).populate("project", "title").sort({ updatedAt: -1 }).lean(),
+      Payment.find({ ownerId: userId }).populate("client", "fullName companyName").populate("project", "title").sort({ paymentDate: -1 }).limit(3).lean(),
     ]);
 
     const notifications: AppNotification[] = [];
