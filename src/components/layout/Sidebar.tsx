@@ -3,13 +3,18 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
   Briefcase,
   CheckSquare,
+  PackageCheck,
   CreditCard,
+  FileText,
+  Clock,
+  Receipt,
+  Calendar,
   BarChart3,
   Settings,
   ChevronLeft,
@@ -18,6 +23,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUserProfile } from "@/lib/userProfile";
+import { useNavigationState } from "./MainLayout";
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -48,9 +54,34 @@ const navItems = [
     icon: CheckSquare,
   },
   {
+    name: "Deliverables",
+    href: "/deliverables",
+    icon: PackageCheck,
+  },
+  {
     name: "Payments",
     href: "/payments",
     icon: CreditCard,
+  },
+  {
+    name: "Invoices",
+    href: "/invoices",
+    icon: FileText,
+  },
+  {
+    name: "Time",
+    href: "/time",
+    icon: Clock,
+  },
+  {
+    name: "Expenses",
+    href: "/expenses",
+    icon: Receipt,
+  },
+  {
+    name: "Calendar",
+    href: "/calendar",
+    icon: Calendar,
   },
   {
     name: "Reports",
@@ -71,13 +102,17 @@ export function Sidebar({
   setIsOpenMobile,
 }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { profile, initials } = useUserProfile();
+  const { pendingHref, startNavigation } = useNavigationState();
+
+  const activePath = pendingHref ?? pathname;
 
   const isRouteActive = (href: string) => {
     if (href === "/dashboard") {
-      return pathname === "/dashboard" || pathname === "/";
+      return activePath === "/dashboard" || activePath === "/";
     }
-    return pathname.startsWith(href);
+    return activePath.startsWith(href);
   };
 
   return (
@@ -152,7 +187,14 @@ export function Sidebar({
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setIsOpenMobile(false)}
+                  prefetch={true}
+                  onMouseEnter={() => router.prefetch(item.href)}
+                  onFocus={() => router.prefetch(item.href)}
+                  onPointerDown={() => startNavigation(item.href)}
+                  onClick={() => {
+                    startNavigation(item.href);
+                    setIsOpenMobile(false);
+                  }}
                   aria-current={active ? "page" : undefined}
                   aria-label={isCollapsed && !isOpenMobile ? item.name : undefined}
                   className={cn(
@@ -177,8 +219,12 @@ export function Sidebar({
                     )}
                     aria-hidden="true"
                   />
-                  {(!isCollapsed || isOpenMobile) && (
+                  {(!isCollapsed || isOpenMobile) ? (
                     <span className="truncate">{item.name}</span>
+                  ) : (
+                    <span className="pointer-events-none absolute left-full ml-3 hidden whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg group-hover:block z-50">
+                      {item.name}
+                    </span>
                   )}
                 </Link>
               );

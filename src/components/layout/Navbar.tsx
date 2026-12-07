@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Menu,
@@ -8,9 +9,17 @@ import {
   Calendar,
   X,
   ArrowRight,
+  ChevronDown,
+  Settings,
+  BarChart3,
+  Briefcase,
+  LogOut,
 } from "lucide-react";
 import { NotificationDropdown } from "./NotificationDropdown";
+import { CommandMenu } from "./CommandMenu";
 import { useUserProfile } from "@/lib/userProfile";
+import { invalidateCache } from "@/lib/cache";
+import { getRouteMeta } from "@/lib/routeConfig";
 
 interface NavbarProps {
   onOpenMobileMenu: () => void;
@@ -22,46 +31,22 @@ export function Navbar({ onOpenMobileMenu }: NavbarProps) {
   const { profile, initials } = useUserProfile();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [isMobileSearchOpen, setIsMobileSearchOpen] = React.useState(false);
+  const [isCommandOpen, setIsCommandOpen] = React.useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = React.useState(false);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const profileMenuRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setIsMobileSearchOpen(true);
-        setTimeout(() => searchInputRef.current?.focus(), 0);
+    const handleClickOutside = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setIsProfileMenuOpen(false);
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const getPageInfo = () => {
-    if (pathname === "/" || pathname === "/dashboard") {
-      return { title: "Overview", subtitle: "Business performance and active projects" };
-    }
-    if (pathname.startsWith("/clients")) {
-      return { title: "Clients", subtitle: "Manage client relationships and contacts" };
-    }
-    if (pathname.startsWith("/projects")) {
-      return { title: "Projects", subtitle: "Track deliverables, milestones, and budgets" };
-    }
-    if (pathname.startsWith("/tasks")) {
-      return { title: "Tasks", subtitle: "Track action items and project deadlines" };
-    }
-    if (pathname.startsWith("/payments")) {
-      return { title: "Payments", subtitle: "Track invoices and income" };
-    }
-    if (pathname.startsWith("/reports")) {
-      return { title: "Reports", subtitle: "Revenue analysis and project metrics" };
-    }
-    if (pathname.startsWith("/settings")) {
-      return { title: "Settings", subtitle: "Profile and workspace preferences" };
-    }
-    return { title: "FreelanceFlow", subtitle: "Freelance management workspace" };
-  };
-
-  const pageInfo = getPageInfo();
+  const pageInfo = React.useMemo(() => getRouteMeta(pathname), [pathname]);
 
   const today = React.useMemo(
     () =>
@@ -182,21 +167,85 @@ export function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
           <NotificationDropdown />
 
-          <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
-            <div
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white font-bold text-xs shadow-sm ring-2 ring-indigo-50 shrink-0"
-              aria-hidden="true"
+          <div className="relative pl-2 border-l border-slate-200" ref={profileMenuRef}>
+            <button
+              type="button"
+              onClick={() => setIsProfileMenuOpen((prev) => !prev)}
+              aria-expanded={isProfileMenuOpen}
+              aria-haspopup="menu"
+              className="flex items-center gap-2.5 rounded-xl p-1 hover:bg-slate-100/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
-              {initials}
-            </div>
-            <div className="hidden md:flex flex-col text-left max-w-[130px]">
-              <span className="text-xs font-bold text-slate-800 leading-tight truncate" title={profile.name}>
-                {profile.name}
-              </span>
-              <span className="text-[11px] text-slate-500 leading-none truncate mt-0.5" title={profile.title}>
-                {profile.title}
-              </span>
-            </div>
+              <div
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white font-bold text-xs shadow-sm ring-2 ring-indigo-50 shrink-0"
+                aria-hidden="true"
+              >
+                {initials}
+              </div>
+              <div className="hidden md:flex flex-col text-left max-w-[130px]">
+                <span className="text-xs font-bold text-slate-800 leading-tight truncate" title={profile.name}>
+                  {profile.name}
+                </span>
+                <span className="text-[11px] text-slate-500 leading-none truncate mt-0.5" title={profile.title}>
+                  {profile.title}
+                </span>
+              </div>
+              <ChevronDown className="hidden md:block h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            </button>
+
+            {isProfileMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl z-50"
+              >
+                <div className="px-3 py-2 border-b border-slate-100 mb-1">
+                  <p className="text-xs font-semibold text-slate-900 truncate">{profile.name}</p>
+                  <p className="text-[11px] text-slate-500 truncate">{profile.email}</p>
+                </div>
+                <Link
+                  href="/projects"
+                  role="menuitem"
+                  onClick={() => setIsProfileMenuOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
+                >
+                  <Briefcase className="h-3.5 w-3.5" />
+                  Projects
+                </Link>
+                <Link
+                  href="/reports"
+                  role="menuitem"
+                  onClick={() => setIsProfileMenuOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
+                >
+                  <BarChart3 className="h-3.5 w-3.5" />
+                  Reports
+                </Link>
+                <Link
+                  href="/settings"
+                  role="menuitem"
+                  onClick={() => setIsProfileMenuOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                  Settings
+                </Link>
+                <div className="my-1 border-t border-slate-100" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={async () => {
+                    setIsProfileMenuOpen(false);
+                    await fetch("/api/auth/logout", { method: "POST" });
+                    invalidateCache();
+                    router.push("/login");
+                    router.refresh();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign Out
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -246,6 +295,7 @@ export function Navbar({ onOpenMobileMenu }: NavbarProps) {
           </form>
         </div>
       )}
+      <CommandMenu open={isCommandOpen} onOpenChange={setIsCommandOpen} />
     </header>
   );
 }
